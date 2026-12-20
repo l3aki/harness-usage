@@ -1,0 +1,56 @@
+"""Harness Usage's in-gateway routes, under ``/api/apps/harness-usage/``.
+
+Nothing runs in the background: the page asks for a summary when it opens or the
+range changes, and for Antigravity's windows on open and on Refresh.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from aiohttp import web
+
+from . import quota, usage
+
+logger = logging.getLogger("kirocrew.app.harness-usage")
+
+
+@dataclass(frozen=True)
+class Route:
+    method: str
+    path: str
+    handler: Callable[..., Any]
+
+
+def _err(code: str, message: str, status: int = 400) -> web.Response:
+    return web.json_response({"ok": False, "error": code, "message": message}, status=status)
+
+
+def register_routes(ctx: Any) -> list[Route]:
+    async def summary(request: web.Request) -> web.Response:
+        kind = request.query.get("range", "today")
+        if kind not in usage.RANGES:
+            return _err("invalid_range", "range must be today, week or month")
+        data = await asyncio.to_thread(usage.summarize, kind)
+        return web.json_response({"ok": True, **data})
+
+    async def antigravity(request: web.Request) -> web.Response:
+        data = await quota.antigravity(force=request.query.get("force") == "1")
+        return web.json_response({"ok": True, **data})
+
+    def wrap(handler: Callable[[web.Request], Any]) -> Callable[[web.Request], Any]:
+        async def inner(request: web.Request) -> web.Response:
+            try:
+                return await handler(request)
+            except Exception:  # noqa: BLE001 - never leak a traceback to the page
+                logger.exception("harness-usage: %s failed", handler.__name__)
+                return _err("internal", "Something went wrong in the Usage app", 500)
+        return inner
+
+    return [
+        Route("GET", "/summary", wrap(summary)),
+        Route("GET", "/quota/antigravity", wrap(antigravity)),
+    ]
