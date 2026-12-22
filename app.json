@@ -6,6 +6,7 @@
   "author": "l3aki",
   "license": "MIT",
   "minKiroCrewVersion": "0.14.0",
+  "iconPath": "assets/icon.png",
   "highlights": [
     "One card per connected harness: plan windows, tokens, cost and sessions",
     "Google Antigravity windows read with agy usage, spending no quota",
