@@ -12,7 +12,13 @@
     "Kiro credits and Codex windows as Kiro Crew already reads them",
     "Today, this week or this month, and a daily chart per harness"
   ],
-  "tags": ["usage", "quota", "harness", "tokens", "productivity"],
+  "tags": [
+    "usage",
+    "quota",
+    "harness",
+    "tokens",
+    "productivity"
+  ],
   "ui": {
     "entry": "dist/index.mjs",
     "pages": [
@@ -29,9 +35,23 @@
     }
   },
   "permissions": {
-    "api": ["/api/apps/harness-usage", "/api/apps/harness-usage/*", "=/api/acp-backends", "=/api/usage/kiro"]
+    "api": [
+      "/api/apps/harness-usage",
+      "/api/apps/harness-usage/*",
+      "=/api/acp-backends",
+      "=/api/usage/kiro"
+    ]
   },
   "platform": {
-    "os": ["macos", "linux"]
-  }
+    "os": [
+      "macos",
+      "linux"
+    ]
+  },
+  "links": [
+    {
+      "label": "Source code",
+      "url": "https://github.com/l3aki/harness-usage"
+    }
+  ]
 }
