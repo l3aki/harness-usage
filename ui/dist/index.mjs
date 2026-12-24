@@ -433,7 +433,7 @@ var RANGES = [
 		label: "This Month"
 	}
 ];
-var SUBTITLE = "The usage windows that each agent provider reports for your account. The token and cost totals below count only the turns on this install.";
+var SUBTITLE = "The usage windows that each agent provider reports for your account. The token totals come from each harness’s own logs on this machine and from the turns Crew ran.";
 function message(err) {
 	return err instanceof Error ? err.message : String(err);
 }

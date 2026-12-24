@@ -17,7 +17,7 @@ const RANGES: { key: Range; label: string }[] = [
   { key: 'month', label: 'This Month' },
 ]
 
-const SUBTITLE = 'The usage windows that each agent provider reports for your account. The token totals come from each harness's own logs on this machine and from the turns Crew ran.'
+const SUBTITLE = 'The usage windows that each agent provider reports for your account. The token totals come from each harness\u2019s own logs on this machine and from the turns Crew ran.'
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
