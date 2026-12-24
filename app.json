@@ -1,17 +1,17 @@
 {
   "name": "harness-usage",
   "version": "0.1.0",
-  "displayName": "Harness Usage",
+  "displayName": "Harness Quotas",
   "description": "Plan windows and token usage of every agent harness Kiro Crew runs, on one page: Kiro credits, Codex and Google Antigravity windows, and the tokens, cost and sessions of each harness.",
   "author": "l3aki",
   "license": "MIT",
   "minKiroCrewVersion": "0.14.0",
   "iconPath": "assets/icon.png",
   "highlights": [
-    "One card per connected harness: plan windows, tokens, cost and sessions",
-    "Google Antigravity windows read with agy usage, spending no quota",
-    "Kiro credits and Codex windows as Kiro Crew already reads them",
-    "Today, this week or this month, and a daily chart per harness"
+    "One row per installed harness: plan, tightest quota window, tokens, spend and sessions",
+    "Expand a row for its plan windows and tokens by model, hourly for today and daily otherwise",
+    "Google Antigravity and Codex windows asked from their own CLIs, spending no quota",
+    "Today, weekly, monthly or the current billing cycle"
   ],
   "tags": [
     "usage",
@@ -25,7 +25,7 @@
     "pages": [
       {
         "route": "/apps/harness-usage",
-        "label": "Usage",
+        "label": "Harness Quotas",
         "icon": "Gauge"
       }
     ]

@@ -1,15 +1,14 @@
 import { useAppApi, useNavigate } from '@kirocrew/app-sdk'
-import { Btn, EmptyState, ErrorNotice, PageHeader, SegmentedControl, StatCard } from '@kirocrew/app-sdk/ui'
-import { ArrowLeft, Inbox } from 'lucide-react'
+import { Btn, Card, EmptyState, ErrorNotice, PageHeader, SegmentedControl, StatCard } from '@kirocrew/app-sdk/ui'
+import { Inbox } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BASE, codexWindows, fmtCompact, fmtNumber, fmtUsd, kiroWindows,
   type AgyQuota, type BackendProbe, type CodexQuota, type KiroUsage, type Range, type Summary,
 } from './api'
-import { Detail } from './Detail'
 import { harnessGroup, harnessName, ORDER, READS_QUOTA } from './harnesses'
 import { CSS } from './styles'
-import { UsageCard, type QuotaView } from './UsageCard'
+import { COLUMNS, HarnessRow, type QuotaView } from './Rows'
 
 const RANGES: { key: Range; label: string }[] = [
   { key: 'today', label: 'Today' },
@@ -28,7 +27,8 @@ export default function UsagePage() {
   const api = useAppApi()
   const navigate = useNavigate()
   const [range, setRange] = useState<Range>('today')
-  const [view, setView] = useState<string | null>(null)
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const toggle = (id: string) => setOpen(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const [summary, setSummary] = useState<Summary | null>(null)
   const [summaryErr, setSummaryErr] = useState('')
   const [backends, setBackends] = useState<BackendProbe[] | null>(null)
@@ -119,9 +119,6 @@ export default function UsagePage() {
 
   const actions = (
     <>
-      {view && (
-        <Btn onClick={() => setView(null)}><ArrowLeft size={14} aria-hidden="true" /> All harnesses</Btn>
-      )}
       <SegmentedControl<Range> segments={RANGES} value={range} onChange={setRange} ariaLabel="Range" layoutId="harness-usage-range" collapse={false} />
       <Btn onClick={() => { void refresh() }} busy={refreshing} disabled={refreshing}>Refresh</Btn>
     </>
@@ -130,12 +127,10 @@ export default function UsagePage() {
   return (
     <div className="hu-root">
       <style>{CSS}</style>
-      <PageHeader title={view ? harnessName(view) : 'Usage'} subtitle={view ? undefined : SUBTITLE} actions={actions} />
+      <PageHeader title="Harness Quotas" subtitle={SUBTITLE} actions={actions} />
       <div className="hu-body">
         <ErrorNotice title="Could not load usage" message={summaryErr} />
-        {view ? (
-          <Detail id={view} usage={usageById.get(view)} quota={quotaFor(view)} plan={planFor(view)} loading={!summary} />
-        ) : ids && ids.length === 0 && summary ? (
+        {ids && ids.length === 0 && summary ? (
           <div className="hu-center">
             <EmptyState
               icon={<Inbox size={40} />}
@@ -151,19 +146,21 @@ export default function UsagePage() {
               <StatCard label="Total cost" value={totals ? fmtUsd(totals.cost) : null} />
               <StatCard label="Sessions" value={totals ? fmtNumber(totals.sessions) : null} />
             </div>
-            <div className="hu-grid">
+            <Card className="hu-table">
+              <div className="hu-cols hu-head" role="presentation">{COLUMNS.map(c => <span key={c}>{c}</span>)}</div>
               {(ids ?? []).map(id => (
-                <UsageCard
+                <HarnessRow
                   key={id}
                   id={id}
                   usage={usageById.get(id)}
                   quota={quotaFor(id)}
                   plan={planFor(id)}
                   loading={!summary}
-                  onOpen={() => setView(id)}
+                  open={open.has(id)}
+                  onToggle={() => toggle(id)}
                 />
               ))}
-            </div>
+            </Card>
           </>
         )}
       </div>

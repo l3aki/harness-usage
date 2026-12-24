@@ -1,6 +1,6 @@
 import { useAppApi, useNavigate } from "@kirocrew/app-sdk";
-import { Btn, Card, CardTitle, EmptyState, ErrorNotice, PageHeader, SegmentedControl, Skeleton, StatCard } from "@kirocrew/app-sdk/ui";
-import { ArrowLeft, BarChart3, Boxes, Inbox } from "lucide-react";
+import { Btn, Card, EmptyState, ErrorNotice, PageHeader, SegmentedControl, Skeleton, StatCard } from "@kirocrew/app-sdk/ui";
+import { Boxes, ChevronRight, Inbox } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 // src/api.ts
@@ -155,8 +155,176 @@ function HarnessLogo({ id, size = 14 }) {
 		}
 	});
 }
-// src/UsageCard.tsx
+// src/styles.ts
+var CSS = `
+.hu-root { display:flex; flex-direction:column; flex:1; min-height:0; overflow-y:auto; }
+.hu-body { display:flex; flex-direction:column; gap:16px; padding:0 24px 24px; }
+.hu-stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; }
+@media (max-width: 720px) { .hu-stats { grid-template-columns:minmax(0, 1fr); } }
+.hu-table { margin:0 !important; }
+.hu-cols { display:grid; grid-template-columns:minmax(0, 1fr) 128px 192px 112px 128px 96px; }
+@media (max-width: 900px) { .hu-cols { grid-template-columns:minmax(0, 1fr) 0 160px 96px 112px 80px; } .hu-cols > :nth-child(2) { display:none; } }
+.hu-head { border-bottom:1px solid var(--border); }
+.hu-head > span { padding:8px 10px; color:var(--muted); font-size:12px; line-height:16px; text-transform:uppercase; letter-spacing:.04em; font-weight:500; }
+.hu-row { border-bottom:1px solid var(--border); }
+.hu-row:last-child { border-bottom:0; }
+.hu-summary { width:100%; padding:0; border:0; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.hu-summary:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; border-radius:var(--radius-sm, 6px); }
+.hu-cell { display:flex; align-items:center; gap:6px; min-width:0; padding:8px 10px; font-size:14px; line-height:20px; color:var(--text); }
+.hu-name-cell { gap:8px; }
+.hu-name { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hu-chevron { color:var(--muted); flex-shrink:0; transition:transform .15s; }
+.hu-chevron.is-open { transform:rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .hu-chevron { transition:none; } }
+.hu-title-mark { display:inline-flex; color:var(--muted); flex-shrink:0; }
+.hu-mark { display:inline-block; flex-shrink:0; background-color:currentColor; -webkit-mask-size:contain; mask-size:contain; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; -webkit-mask-position:center; mask-position:center; }
+.hu-num { font-family:var(--mono); font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hu-quota { align-items:baseline; }
+.hu-quota-value { font-family:var(--mono); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hu-quiet { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hu-danger { font-size:12px; color:var(--danger-text, var(--danger)); white-space:nowrap; }
+.hu-skel { height:16px; width:48px; border-radius:4px; }
+.hu-skel-wide { height:16px; width:112px; border-radius:4px; }
+.hu-tone-muted { color:var(--muted); }
+.hu-tone-warn { color:var(--warn); }
+.hu-tone-danger { color:var(--danger); }
+.hu-detail { display:flex; flex-direction:column; gap:16px; padding:0 10px 16px 32px; }
+.hu-detail-windows { display:flex; flex-wrap:wrap; gap:8px 24px; }
+.hu-window { display:flex; flex-direction:column; gap:4px; width:320px; max-width:100%; font-size:12px; line-height:20px; }
+.hu-window-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.hu-window-label { color:var(--muted); }
+.hu-window-value { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.hu-reset { font-size:11px; line-height:16px; color:var(--muted); }
+.hu-message { font-size:12px; line-height:20px; color:var(--muted); margin:0; }
+.hu-chart-title { font-size:13px; line-height:20px; font-weight:500; color:var(--text); }
+.hu-chart { display:flex; flex-direction:column; gap:8px; }
+.hu-chart-body { display:flex; gap:8px; }
+.hu-yaxis { width:40px; height:160px; flex-shrink:0; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-end; font-size:10px; line-height:16px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.hu-plot { position:relative; flex:1; min-width:0; height:160px; display:flex; align-items:flex-end; justify-content:space-between; gap:2px; }
+.hu-plot.is-few { gap:12px; }
+.hu-gridlines { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; pointer-events:none; }
+.hu-gridlines > span { height:1px; background:var(--border); }
+.hu-bar { position:relative; flex:1; max-width:32px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; }
+.hu-bar:hover { opacity:.82; }
+.hu-xlabels { display:flex; justify-content:space-between; padding-left:48px; font-size:10px; line-height:16px; color:var(--muted); }
+.hu-legend { display:flex; flex-wrap:wrap; gap:4px 16px; padding-left:48px; font-size:12px; line-height:20px; }
+.hu-legend > span { display:inline-flex; align-items:center; gap:6px; min-width:0; }
+.hu-swatch { width:12px; height:12px; border-radius:2px; flex-shrink:0; }
+.hu-legend-name { color:var(--text); max-width:40ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.hu-legend-value { color:var(--muted); font-variant-numeric:tabular-nums; }
+.hu-center { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:48px 0; }
+`;
+// src/Chart.tsx
+/** Categorical colours by model rank (the host's --tile-* tokens); Other is gray. */
+var TONES = [
+	"var(--tile-blue)",
+	"var(--tile-red)",
+	"var(--tile-green)",
+	"var(--tile-orange)",
+	"var(--tile-purple)",
+	"var(--tile-teal)",
+	"var(--tile-pink)"
+];
+var OTHER = "var(--tile-gray)";
+var MAX_LABELS = 7;
+/** The next round number at or above *value*, as Usage Lens's charts.tsx picks its axis top. */
+function niceCeil(value) {
+	if (value <= 0) return 1;
+	const magnitude = 10 ** Math.floor(Math.log10(value));
+	const scaled = value / magnitude;
+	return (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10) * magnitude;
+}
+function chartTitle(chart) {
+	return `${chart.metric === "credits" ? "Credits" : "Tokens"} by model \u00b7 ${chart.bucket === "hour" ? "hourly" : "daily"}`;
+}
+function labelText(chart, raw) {
+	return chart.bucket === "hour" ? `${raw}h` : fmtDay(raw);
+}
+/** Time on x, one stacked bar per bucket, one colour per model (Usage Lens StackedBars, drawn with HTML boxes). */
+function ModelChart({ chart }) {
+	const fmt = chart.metric === "credits" ? fmtCredits : fmtCompact;
+	const totals = chart.labels.map((_, i) => chart.layers.reduce((sum, layer) => sum + (layer.values[i] ?? 0), 0));
+	const top = niceCeil(Math.max(0, ...totals));
+	const ticks = [
+		1,
+		.75,
+		.5,
+		.25,
+		0
+	].map((f) => top * f);
+	const colour = (index, other) => other ? OTHER : TONES[index % TONES.length];
+	const stride = Math.max(1, Math.ceil(chart.labels.length / MAX_LABELS));
+	const shown = chart.labels.filter((_, i) => i % stride === 0 || i === chart.labels.length - 1);
+	if (chart.layers.length === 0) return /* @__PURE__ */ jsx("p", {
+		className: "hu-message",
+		children: "No reading yet"
+	});
+	return /* @__PURE__ */ jsxs("div", {
+		className: "hu-chart",
+		children: [
+			/* @__PURE__ */ jsxs("div", {
+				className: "hu-chart-body",
+				children: [/* @__PURE__ */ jsx("div", {
+					className: "hu-yaxis",
+					"aria-hidden": "true",
+					children: ticks.map((t) => /* @__PURE__ */ jsx("span", { children: fmt(t) }, t))
+				}), /* @__PURE__ */ jsxs("div", {
+					className: `hu-plot${chart.labels.length <= 7 ? " is-few" : ""}`,
+					role: "img",
+					"aria-label": chartTitle(chart),
+					children: [/* @__PURE__ */ jsx("div", {
+						className: "hu-gridlines",
+						"aria-hidden": "true",
+						children: ticks.map((t) => /* @__PURE__ */ jsx("span", {}, t))
+					}), chart.labels.map((raw, i) => /* @__PURE__ */ jsx("div", {
+						className: "hu-bar",
+						title: `${labelText(chart, raw)} \u00b7 ${fmt(totals[i])}`,
+						children: chart.layers.map((layer, k) => {
+							const value = layer.values[i] ?? 0;
+							if (value <= 0) return null;
+							return /* @__PURE__ */ jsx("div", { style: {
+								height: `${value / top * 100}%`,
+								background: colour(k, layer.other)
+							} }, layer.model);
+						}).reverse()
+					}, raw))]
+				})]
+			}),
+			/* @__PURE__ */ jsx("div", {
+				className: "hu-xlabels",
+				"aria-hidden": "true",
+				children: shown.map((raw) => /* @__PURE__ */ jsx("span", { children: labelText(chart, raw) }, raw))
+			}),
+			/* @__PURE__ */ jsx("div", {
+				className: "hu-legend",
+				children: chart.layers.map((layer, k) => /* @__PURE__ */ jsxs("span", { children: [
+					/* @__PURE__ */ jsx("span", {
+						className: "hu-swatch",
+						style: { background: colour(k, layer.other) }
+					}),
+					/* @__PURE__ */ jsx("span", {
+						className: "hu-legend-name",
+						children: layer.model === "auto" ? "Auto — backend chose, no id reported" : layer.model
+					}),
+					/* @__PURE__ */ jsx("span", {
+						className: "hu-legend-value",
+						children: fmt(layer.total)
+					})
+				] }, layer.model))
+			})
+		]
+	});
+}
+// src/Rows.tsx
 var EM_DASH = "—";
+var COLUMNS = [
+	"Harness",
+	"Plan",
+	"Quota",
+	"Tokens",
+	"Spend",
+	"Sessions"
+];
 function WindowRow({ w }) {
 	const tone = w.stale ? "muted" : usedTone(w.usedPercent);
 	const left = Math.max(0, 100 - w.usedPercent);
@@ -178,246 +346,127 @@ function WindowRow({ w }) {
 		})]
 	});
 }
-function QuotaPart({ id, quota }) {
-	if (quota.kind === "loading") return /* @__PURE__ */ jsx(Skeleton, { className: "hu-loading-line" });
-	if (quota.kind === "windows") return /* @__PURE__ */ jsx("div", {
-		className: "hu-windows",
-		children: quota.windows.map((w) => /* @__PURE__ */ jsx(WindowRow, { w }, w.label))
-	});
-	const text = quota.kind === "signed_out" ? `Sign-in expired. Run ${CLI[id] ?? id} once to refresh it.` : quota.kind === "no_reading" ? "No reading yet" : "No plan limits";
-	return /* @__PURE__ */ jsx("p", {
-		className: "hu-message",
-		children: text
-	});
+/** The window with the least left: what the collapsed row shows. */
+function tightest(windows) {
+	const live = windows.filter((w) => !w.stale);
+	return live.length ? live.reduce((a, b) => b.usedPercent > a.usedPercent ? b : a) : null;
 }
-function Row({ label, value }) {
-	return /* @__PURE__ */ jsxs("div", {
-		className: "hu-row",
-		children: [/* @__PURE__ */ jsx("span", {
-			className: "hu-row-label",
-			children: label
+function QuotaCell({ quota }) {
+	if (quota.kind === "loading") return /* @__PURE__ */ jsx(Skeleton, { className: "hu-skel-wide" });
+	if (quota.kind === "windows") {
+		const w = tightest(quota.windows);
+		if (!w) return /* @__PURE__ */ jsx("span", {
+			className: "hu-quiet",
+			children: EM_DASH
+		});
+		return /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsxs("span", {
+			className: `hu-quota-value hu-tone-${usedTone(w.usedPercent)}`,
+			children: [fmtShare(Math.max(0, 100 - w.usedPercent)), " left"]
 		}), /* @__PURE__ */ jsx("span", {
-			className: "hu-row-value",
-			children: value
-		})]
+			className: "hu-quiet",
+			children: w.label
+		})] });
+	}
+	if (quota.kind === "signed_out") return /* @__PURE__ */ jsx("span", {
+		className: "hu-danger",
+		children: "Sign-in expired"
+	});
+	return /* @__PURE__ */ jsx("span", {
+		className: "hu-quiet",
+		children: quota.kind === "no_limits" ? "No plan limits" : "No reading yet"
 	});
 }
-function totalTokensText(u, id) {
+function tokensText(u, id) {
 	if (!u) return fmtCompact(0);
 	if (BILLS_CREDITS.has(id) && u.tokens.total === 0) return EM_DASH;
 	return fmtCompact(u.tokens.total);
 }
-function costRow(u, id) {
-	if (BILLS_CREDITS.has(id)) return ["Credits used", fmtCredits(u?.credits ?? 0)];
-	if (u && u.cost === 0 && u.tokens.total > 0) return ["Total cost", EM_DASH];
-	return ["Total cost", fmtUsd(u?.cost ?? 0)];
+function spendText(u, id) {
+	if (BILLS_CREDITS.has(id)) return `${fmtCredits(u?.credits ?? 0)} credits`;
+	if (u && u.cost === 0 && u.tokens.total > 0) return EM_DASH;
+	return fmtUsd(u?.cost ?? 0);
 }
-function UsageCard({ id, usage, quota, plan, loading, onOpen, className = "" }) {
+function Detail({ id, usage, quota }) {
+	const message = quota.kind === "signed_out" ? `Sign-in expired. Run ${CLI[id] ?? id} once to refresh it.` : quota.kind === "no_limits" ? "This harness reports no plan limits." : quota.kind === "no_reading" ? "No reading yet" : null;
+	return /* @__PURE__ */ jsxs("div", {
+		className: "hu-detail",
+		children: [quota.kind === "windows" ? /* @__PURE__ */ jsx("div", {
+			className: "hu-detail-windows",
+			children: quota.windows.map((w) => /* @__PURE__ */ jsx(WindowRow, { w }, w.label))
+		}) : message && /* @__PURE__ */ jsx("p", {
+			className: "hu-message",
+			children: message
+		}), usage?.chart && /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx("div", {
+			className: "hu-chart-title",
+			children: chartTitle(usage.chart)
+		}), /* @__PURE__ */ jsx(ModelChart, { chart: usage.chart })] })]
+	});
+}
+function HarnessRow({ id, usage, quota, plan, loading, open, onToggle }) {
 	const name = harnessName(id);
-	const onKeyDown = (e) => {
-		if (onOpen && (e.key === "Enter" || e.key === " ")) {
-			e.preventDefault();
-			onOpen();
-		}
-	};
-	const [costLabel, costValue] = costRow(usage, id);
-	return /* @__PURE__ */ jsxs(Card, {
-		className: `${onOpen ? "hu-card" : "hu-card-static"} ${className}`.trim(),
-		style: onOpen ? void 0 : { margin: 0 },
-		onClick: onOpen,
-		onKeyDown: onOpen ? onKeyDown : void 0,
-		role: onOpen ? "button" : void 0,
-		tabIndex: onOpen ? 0 : void 0,
-		"aria-label": onOpen ? `${name} usage` : void 0,
-		children: [/* @__PURE__ */ jsxs(CardTitle, { children: [
-			/* @__PURE__ */ jsx("span", {
-				className: "hu-title-mark",
-				children: /* @__PURE__ */ jsx(HarnessLogo, { id })
-			}),
-			" ",
-			name
-		] }), loading ? /* @__PURE__ */ jsx(Skeleton, { className: "hu-loading" }) : /* @__PURE__ */ jsxs("div", {
-			className: "hu-card-body",
-			children: [/* @__PURE__ */ jsx(QuotaPart, {
+	const detailId = `hu-detail-${id}`;
+	const cell = (text, mono = true) => loading ? /* @__PURE__ */ jsx(Skeleton, { className: "hu-skel" }) : /* @__PURE__ */ jsx("span", {
+		className: mono ? "hu-num" : void 0,
+		children: text
+	});
+	return /* @__PURE__ */ jsxs("div", {
+		className: "hu-row",
+		children: [/* @__PURE__ */ jsxs("button", {
+			type: "button",
+			className: "hu-summary hu-cols",
+			"aria-expanded": open,
+			"aria-controls": detailId,
+			onClick: onToggle,
+			children: [
+				/* @__PURE__ */ jsxs("span", {
+					className: "hu-cell hu-name-cell",
+					children: [
+						/* @__PURE__ */ jsx(ChevronRight, {
+							size: 14,
+							"aria-hidden": "true",
+							className: `hu-chevron${open ? " is-open" : ""}`
+						}),
+						/* @__PURE__ */ jsx("span", {
+							className: "hu-title-mark",
+							children: /* @__PURE__ */ jsx(HarnessLogo, { id })
+						}),
+						/* @__PURE__ */ jsx("span", {
+							className: "hu-name",
+							children: name
+						})
+					]
+				}),
+				/* @__PURE__ */ jsx("span", {
+					className: "hu-cell",
+					children: cell(plan || EM_DASH, false)
+				}),
+				/* @__PURE__ */ jsx("span", {
+					className: "hu-cell hu-quota",
+					children: loading ? /* @__PURE__ */ jsx(Skeleton, { className: "hu-skel-wide" }) : /* @__PURE__ */ jsx(QuotaCell, { quota })
+				}),
+				/* @__PURE__ */ jsx("span", {
+					className: "hu-cell",
+					children: cell(tokensText(usage, id))
+				}),
+				/* @__PURE__ */ jsx("span", {
+					className: "hu-cell",
+					children: cell(spendText(usage, id))
+				}),
+				/* @__PURE__ */ jsx("span", {
+					className: "hu-cell",
+					children: cell(fmtNumber(usage?.sessions ?? 0))
+				})
+			]
+		}), open && !loading && /* @__PURE__ */ jsx("div", {
+			id: detailId,
+			children: /* @__PURE__ */ jsx(Detail, {
 				id,
+				usage,
 				quota
-			}), /* @__PURE__ */ jsxs("div", {
-				className: "hu-rows",
-				children: [
-					/* @__PURE__ */ jsx(Row, {
-						label: "Plan",
-						value: plan || EM_DASH
-					}),
-					/* @__PURE__ */ jsx(Row, {
-						label: "Total tokens",
-						value: totalTokensText(usage, id)
-					}),
-					/* @__PURE__ */ jsx(Row, {
-						label: costLabel,
-						value: costValue
-					}),
-					/* @__PURE__ */ jsx(Row, {
-						label: "Sessions",
-						value: fmtNumber(usage?.sessions ?? 0)
-					})
-				]
-			})]
+			})
 		})]
 	});
 }
-// src/Detail.tsx
-var SEGMENTS = [
-	["cache_read", "hu-seg-cache-read"],
-	["cache_create", "hu-seg-cache-create"],
-	["output", "hu-seg-output"],
-	["input", "hu-seg-input"]
-];
-var LEGEND = [
-	["Input", "var(--accent)"],
-	["Output", "var(--warn)"],
-	["Cache create", "var(--danger)"],
-	["Cache read", "var(--muted)"]
-];
-/** Daily bars as the host's TokenDailyChart draws them: each day's share of the busiest day. */
-function DailyChart({ usage, credits }) {
-	const days = usage?.daily ?? [];
-	const value = (d) => credits ? d.credits : d.total;
-	const max = Math.max(0, ...days.map(value));
-	return /* @__PURE__ */ jsxs(Fragment, { children: [
-		/* @__PURE__ */ jsx("div", {
-			className: "hu-bars",
-			role: "img",
-			"aria-label": credits ? "Credits per day" : "Tokens per day",
-			children: days.map((d) => {
-				const pct = max > 0 ? value(d) / max * 100 : 0;
-				return /* @__PURE__ */ jsx("div", {
-					className: "hu-bar",
-					title: `${fmtDay(d.day)}: ${credits ? fmtCredits(d.credits) + " credits" : fmtCompact(d.total) + " tokens"}`,
-					children: credits ? /* @__PURE__ */ jsx("div", {
-						className: "hu-seg-input",
-						style: { height: `${pct}%` }
-					}) : SEGMENTS.map(([key, cls]) => /* @__PURE__ */ jsx("div", {
-						className: cls,
-						style: { height: d.total > 0 ? `${d[key] / d.total * pct}%` : 0 }
-					}, key))
-				}, d.day);
-			})
-		}),
-		/* @__PURE__ */ jsx("div", {
-			className: "hu-days",
-			children: days.map((d) => /* @__PURE__ */ jsx("span", { children: fmtDay(d.day) }, d.day))
-		}),
-		!credits && /* @__PURE__ */ jsx("div", {
-			className: "hu-legend",
-			children: LEGEND.map(([label, color]) => /* @__PURE__ */ jsxs("span", { children: [
-				/* @__PURE__ */ jsx("span", {
-					className: "hu-swatch",
-					style: { background: color }
-				}),
-				" ",
-				label
-			] }, label))
-		})
-	] });
-}
-function Detail({ id, usage, quota, plan, loading }) {
-	const credits = BILLS_CREDITS.has(id);
-	const models = usage?.models ?? [];
-	return /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsxs("div", {
-		className: "hu-top",
-		children: [/* @__PURE__ */ jsxs(Card, {
-			className: "hu-chart",
-			children: [/* @__PURE__ */ jsxs(CardTitle, { children: [
-				/* @__PURE__ */ jsx(BarChart3, { className: "lucide-inline" }),
-				" ",
-				credits ? "Spend over time (credits)" : "Daily Token Usage"
-			] }), /* @__PURE__ */ jsx(DailyChart, {
-				usage,
-				credits
-			})]
-		}), /* @__PURE__ */ jsx("div", {
-			className: "hu-side",
-			children: /* @__PURE__ */ jsx(UsageCard, {
-				id,
-				usage,
-				quota,
-				plan,
-				loading
-			})
-		})]
-	}), /* @__PURE__ */ jsxs(Card, {
-		className: "hu-table-card",
-		children: [/* @__PURE__ */ jsxs(CardTitle, { children: [/* @__PURE__ */ jsx(BarChart3, { className: "lucide-inline" }), " Token Usage"] }), /* @__PURE__ */ jsxs("table", {
-			className: "hu-table",
-			children: [/* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
-				/* @__PURE__ */ jsx("th", { children: "Model" }),
-				/* @__PURE__ */ jsx("th", { children: "Total tokens" }),
-				/* @__PURE__ */ jsx("th", { children: credits ? "Credits used" : "Total cost" })
-			] }) }), /* @__PURE__ */ jsx("tbody", { children: models.length === 0 ? /* @__PURE__ */ jsx("tr", { children: /* @__PURE__ */ jsx("td", {
-				colSpan: 3,
-				className: "hu-tone-muted",
-				children: "No reading yet"
-			}) }) : models.map((m) => /* @__PURE__ */ jsxs("tr", { children: [
-				/* @__PURE__ */ jsx("td", { children: m.model }),
-				/* @__PURE__ */ jsx("td", { children: credits && m.tokens.total === 0 ? "—" : fmtCompact(m.tokens.total) }),
-				/* @__PURE__ */ jsx("td", { children: credits ? fmtCredits(m.credits) : m.cost === 0 && m.tokens.total > 0 ? "—" : fmtUsd(m.cost) })
-			] }, m.model)) })]
-		})]
-	})] });
-}
-// src/styles.ts
-var CSS = `
-.hu-root { display:flex; flex-direction:column; flex:1; min-height:0; overflow-y:auto; }
-.hu-body { display:flex; flex-direction:column; gap:16px; padding:0 24px 24px; }
-.hu-stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; }
-.hu-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; align-items:start; }
-@media (max-width: 1100px) { .hu-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 720px) { .hu-grid, .hu-stats { grid-template-columns:minmax(0, 1fr); } }
-.hu-card { margin:0 !important; cursor:pointer; }
-.hu-card:hover { border-color:var(--border-strong); }
-.hu-card:focus-visible { outline:2px solid var(--ring); outline-offset:2px; }
-.hu-card-body { display:flex; flex-direction:column; gap:14px; }
-.hu-title-mark { display:inline-flex; color:var(--muted); }
-.hu-mark { display:inline-block; flex-shrink:0; background-color:currentColor; -webkit-mask-size:contain; mask-size:contain; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; -webkit-mask-position:center; mask-position:center; }
-.hu-windows { display:flex; flex-direction:column; gap:8px; font-size:12px; line-height:20px; }
-.hu-window { display:flex; flex-direction:column; gap:4px; }
-.hu-window-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
-.hu-window-label { color:var(--muted); }
-.hu-window-value { font-family:var(--mono); font-variant-numeric:tabular-nums; }
-.hu-tone-muted { color:var(--muted); }
-.hu-tone-warn { color:var(--warn); }
-.hu-tone-danger { color:var(--danger); }
-.hu-reset { font-size:11px; line-height:16px; color:var(--muted); }
-.hu-message { font-size:12px; line-height:20px; color:var(--muted); margin:0; }
-.hu-rows { display:flex; flex-direction:column; }
-.hu-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid var(--border); font-size:14px; line-height:20px; }
-.hu-row-label { color:var(--muted); }
-.hu-row-value { color:var(--text); font-family:var(--mono); font-size:13px; font-variant-numeric:tabular-nums; }
-.hu-top { display:flex; gap:16px; align-items:flex-start; }
-.hu-top > .hu-chart { flex:1; min-width:0; margin:0 !important; }
-.hu-top > .hu-side { width:384px; flex-shrink:0; }
-@media (max-width: 1000px) { .hu-top { flex-direction:column; } .hu-top > .hu-side { width:100%; } }
-.hu-bars { display:flex; align-items:stretch; gap:4px; height:128px; margin-bottom:12px; }
-.hu-bar { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; }
-.hu-seg-cache-read { background:var(--muted); border-top-left-radius:2px; border-top-right-radius:2px; }
-.hu-seg-cache-create { background:var(--danger); }
-.hu-seg-output { background:var(--warn); }
-.hu-seg-input { background:var(--accent); border-bottom-left-radius:2px; border-bottom-right-radius:2px; }
-.hu-bar > :first-child { border-top-left-radius:2px; border-top-right-radius:2px; }
-.hu-days { display:flex; gap:4px; font-size:10px; line-height:16px; color:var(--muted); }
-.hu-days > span { flex:1; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.hu-legend { display:flex; gap:16px; margin-top:12px; font-size:12px; line-height:16px; color:var(--muted); justify-content:center; flex-wrap:wrap; }
-.hu-legend > span { display:flex; align-items:center; gap:4px; }
-.hu-swatch { width:12px; height:12px; border-radius:2px; display:inline-block; }
-.hu-table-card { margin:0 !important; }
-.hu-table { width:100%; border-collapse:collapse; font-size:14px; line-height:20px; font-variant-numeric:tabular-nums; }
-.hu-table th { text-align:left; color:var(--muted); font-size:12px; line-height:16px; text-transform:uppercase; letter-spacing:.04em; font-weight:500; padding:8px 10px; border-bottom:1px solid var(--border); }
-.hu-table td { padding:8px 10px; border-bottom:1px solid var(--border); color:var(--text); }
-.hu-table tr:last-child td { border-bottom:0; }
-.hu-loading { height:160px; width:100%; border-radius:4px; }
-.hu-loading-line { height:16px; width:100%; border-radius:4px; }
-.hu-center { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:48px 0; }
-`;
 // src/index.tsx
 var RANGES = [
 	{
@@ -445,7 +494,13 @@ function UsagePage() {
 	const api = useAppApi();
 	const navigate = useNavigate();
 	const [range, setRange] = useState("today");
-	const [view, setView] = useState(null);
+	const [open, setOpen] = useState(() => /* @__PURE__ */ new Set());
+	const toggle = (id) => setOpen((prev) => {
+		const next = new Set(prev);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		return next;
+	});
 	const [summary, setSummary] = useState(null);
 	const [summaryErr, setSummaryErr] = useState("");
 	const [backends, setBackends] = useState(null);
@@ -556,52 +611,35 @@ function UsagePage() {
 			sessions
 		};
 	}, [summary]);
-	const actions = /* @__PURE__ */ jsxs(Fragment, { children: [
-		view && /* @__PURE__ */ jsxs(Btn, {
-			onClick: () => setView(null),
-			children: [/* @__PURE__ */ jsx(ArrowLeft, {
-				size: 14,
-				"aria-hidden": "true"
-			}), " All harnesses"]
-		}),
-		/* @__PURE__ */ jsx(SegmentedControl, {
-			segments: RANGES,
-			value: range,
-			onChange: setRange,
-			ariaLabel: "Range",
-			layoutId: "harness-usage-range",
-			collapse: false
-		}),
-		/* @__PURE__ */ jsx(Btn, {
-			onClick: () => {
-				refresh();
-			},
-			busy: refreshing,
-			disabled: refreshing,
-			children: "Refresh"
-		})
-	] });
 	return /* @__PURE__ */ jsxs("div", {
 		className: "hu-root",
 		children: [
 			/* @__PURE__ */ jsx("style", { children: CSS }),
 			/* @__PURE__ */ jsx(PageHeader, {
-				title: view ? harnessName(view) : "Usage",
-				subtitle: view ? void 0 : SUBTITLE,
-				actions
+				title: "Harness Quotas",
+				subtitle: SUBTITLE,
+				actions: /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(SegmentedControl, {
+					segments: RANGES,
+					value: range,
+					onChange: setRange,
+					ariaLabel: "Range",
+					layoutId: "harness-usage-range",
+					collapse: false
+				}), /* @__PURE__ */ jsx(Btn, {
+					onClick: () => {
+						refresh();
+					},
+					busy: refreshing,
+					disabled: refreshing,
+					children: "Refresh"
+				})] })
 			}),
 			/* @__PURE__ */ jsxs("div", {
 				className: "hu-body",
 				children: [/* @__PURE__ */ jsx(ErrorNotice, {
 					title: "Could not load usage",
 					message: summaryErr
-				}), view ? /* @__PURE__ */ jsx(Detail, {
-					id: view,
-					usage: usageById.get(view),
-					quota: quotaFor(view),
-					plan: planFor(view),
-					loading: !summary
-				}) : ids && ids.length === 0 && summary ? /* @__PURE__ */ jsx("div", {
+				}), ids && ids.length === 0 && summary ? /* @__PURE__ */ jsx("div", {
 					className: "hu-center",
 					children: /* @__PURE__ */ jsx(EmptyState, {
 						icon: /* @__PURE__ */ jsx(Inbox, { size: 40 }),
@@ -629,16 +667,21 @@ function UsagePage() {
 							value: totals ? fmtNumber(totals.sessions) : null
 						})
 					]
-				}), /* @__PURE__ */ jsx("div", {
-					className: "hu-grid",
-					children: (ids ?? []).map((id) => /* @__PURE__ */ jsx(UsageCard, {
+				}), /* @__PURE__ */ jsxs(Card, {
+					className: "hu-table",
+					children: [/* @__PURE__ */ jsx("div", {
+						className: "hu-cols hu-head",
+						role: "presentation",
+						children: COLUMNS.map((c) => /* @__PURE__ */ jsx("span", { children: c }, c))
+					}), (ids ?? []).map((id) => /* @__PURE__ */ jsx(HarnessRow, {
 						id,
 						usage: usageById.get(id),
 						quota: quotaFor(id),
 						plan: planFor(id),
 						loading: !summary,
-						onOpen: () => setView(id)
-					}, id))
+						open: open.has(id),
+						onToggle: () => toggle(id)
+					}, id))]
 				})] })]
 			})
 		]

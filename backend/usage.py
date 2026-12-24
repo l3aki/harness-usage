@@ -95,6 +95,15 @@ def _rows(paths: Iterable[Path]) -> Iterable[tuple[str, dict[str, Any]]]:
                     yield day, row
 
 
+def _hour_of(ts: Any) -> str:
+    if not isinstance(ts, str) or not ts:
+        return ""
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%H")
+    except ValueError:
+        return ""
+
+
 def _crew_rows(paths: Iterable[Path]) -> dict[str, list[dict[str, Any]]]:
     """Crew's own turn records, grouped by harness, in the shape the aggregation reads."""
     out: dict[str, list[dict[str, Any]]] = {}
@@ -104,15 +113,21 @@ def _crew_rows(paths: Iterable[Path]) -> dict[str, list[dict[str, Any]]]:
             continue
         session = row.get("acp_session_id") or row.get("slot")
         out.setdefault(hid, []).append({
-            "day": day, "session": session if isinstance(session, str) else "",
+            "day": day, "hour": _hour_of(row.get("ts")), "session": session if isinstance(session, str) else "",
             "model": row.get("model") if isinstance(row.get("model"), str) and row.get("model") else "unknown",
             **{k: _num(row.get(k)) for k in (*TOKEN_KEYS, "cost", "credits")},
         })
     return out
 
 
-def _aggregate(rows: list[dict[str, Any]], days: list[str], start_key: str) -> dict[str, Any]:
+def _aggregate(rows: list[dict[str, Any]], days: list[str], start_key: str, hourly_day: str | None = None) -> dict[str, Any]:
+    """Totals from *start_key* on, per model, and per (bucket, model) for the chart.
+
+    The chart's bucket is the hour of *hourly_day* when given (the Today range),
+    otherwise the day.
+    """
     total, daily, models, sessions = _bucket(), {}, {}, set()
+    cells: dict[tuple[str, str], dict[str, float]] = {}
     for r in rows:
         _add(daily.setdefault(r["day"], _bucket()), r)
         if r["day"] < start_key:
@@ -121,7 +136,31 @@ def _aggregate(rows: list[dict[str, Any]], days: list[str], start_key: str) -> d
         _add(models.setdefault(r["model"], _bucket()), r)
         if r["session"]:
             sessions.add(r["session"])
-    return {"total": total, "daily": daily, "models": models, "sessions": sessions}
+        if hourly_day is not None:
+            if r["day"] == hourly_day and r.get("hour"):
+                _add(cells.setdefault((r["hour"], r["model"]), _bucket()), r)
+        else:
+            _add(cells.setdefault((r["day"], r["model"]), _bucket()), r)
+    return {"total": total, "daily": daily, "models": models, "sessions": sessions, "cells": cells}
+
+
+MAX_CHART_MODELS = 7
+
+
+def _series(g: dict[str, Any], labels: list[str], metric: str) -> list[dict[str, Any]]:
+    """One stack layer per model, largest first; models past the 7th fold into Other."""
+    def value(b: dict[str, float]) -> float:
+        return b["credits"] if metric == "credits" else sum(b[k] for k in TOKEN_KEYS)
+    ranked = sorted(g["models"].items(), key=lambda kv: value(kv[1]), reverse=True)
+    ranked = [m for m, b in ranked if value(b) > 0]
+    keep = ranked[:MAX_CHART_MODELS] if len(ranked) <= MAX_CHART_MODELS else ranked[:MAX_CHART_MODELS - 1]
+    rest = set(ranked) - set(keep)
+    layers = []
+    for name in keep + (["Other"] if rest else []):
+        members = rest if name == "Other" and rest else {name}
+        values = [round(sum(value(g["cells"].get((lab, m), _bucket())) for m in members), 6) for lab in labels]
+        layers.append({"model": name, "values": values, "total": round(sum(values), 6), "other": name == "Other" and bool(rest)})
+    return layers
 
 
 def _weight(g: dict[str, Any]) -> float:
@@ -151,8 +190,9 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
     def key(hid: str) -> str:
         return range_start(kind, today, cycle_starts, hid).isoformat()
 
-    crew = {hid: _aggregate(rows, days, key(hid)) for hid, rows in _crew_rows(p for p in paths if p.exists()).items()}
-    mine = {hid: _aggregate([r for r in rows if lo <= r["day"] <= today.isoformat()], days, key(hid))
+    hourly = today.isoformat() if kind == "today" else None
+    crew = {hid: _aggregate(rows, days, key(hid), hourly) for hid, rows in _crew_rows(p for p in paths if p.exists()).items()}
+    mine = {hid: _aggregate([r for r in rows if lo <= r["day"] <= today.isoformat()], days, key(hid), hourly)
             for hid, rows in (own or {}).items()}
     groups: dict[str, dict[str, Any]] = dict(crew)
     for hid, g in mine.items():
@@ -172,6 +212,8 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
             for m, b in g["models"].items()
         ]
         mrows.sort(key=lambda m: (m["tokens"]["total"], m["credits"], m["cost"]), reverse=True)
+        metric = "credits" if t["credits"] > 0 and sum(t[k] for k in TOKEN_KEYS) == 0 else "tokens"
+        labels = [f"{h:02d}" for h in range(24)] if hourly else [d for d in days if d >= key(hid)]
         harnesses.append({
             "id": hid,
             "start": key(hid),
@@ -180,6 +222,8 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
             "credits": round(t["credits"], 6),
             "sessions": len(g["sessions"]),
             "models": mrows,
+            "chart": {"bucket": "hour" if hourly else "day", "metric": metric, "labels": labels,
+                      "layers": _series(g, labels, metric)},
             "daily": [
                 {"day": d, **tokens(g["daily"].get(d, _bucket())), "credits": round(g["daily"].get(d, _bucket())["credits"], 6)}
                 for d in days

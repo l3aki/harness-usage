@@ -5,6 +5,9 @@ export type Range = 'today' | 'week' | 'month' | 'cycle'
 export interface Tokens { input: number; output: number; cache_create: number; cache_read: number; total: number }
 export interface ModelRow { model: string; tokens: Tokens; cost: number; credits: number }
 export interface DayRow extends Tokens { day: string; credits: number }
+export interface ChartLayer { model: string; values: number[]; total: number; other: boolean }
+/** Tokens (or Kiro credits) per model per bucket: hours of today for Today, days otherwise. */
+export interface Chart { bucket: 'hour' | 'day'; metric: 'tokens' | 'credits'; labels: string[]; layers: ChartLayer[] }
 export interface HarnessUsage {
   id: string
   /** First day this harness's totals count from. */
@@ -15,6 +18,7 @@ export interface HarnessUsage {
   sessions: number
   models: ModelRow[]
   daily: DayRow[]
+  chart: Chart
 }
 export interface Summary { ok: true; range: Range; start: string; today: string; days: string[]; harnesses: HarnessUsage[] }
 

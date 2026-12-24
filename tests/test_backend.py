@@ -136,3 +136,29 @@ def test_cycle_anniversary_and_codex_claim(tmp_path: Path) -> None:
     assert cycles.codex_subscription_start(tmp_path) == date(2026, 9, 5)
     assert cycles.starts(date(2026, 12, 20), tmp_path) == {"kiro": date(2026, 12, 1), "codex": date(2026, 12, 5)}
     assert cycles.codex_subscription_start(tmp_path / "nowhere") is None
+
+
+def test_chart_layers_hourly_today_and_daily_otherwise(tmp_path: Path) -> None:
+    _shard(tmp_path, "2026-12-20", [
+        {"harness": "codex", "model": "a", "input": 10, "ts": "2026-12-20T09:15:00+03:00"},
+        {"harness": "codex", "model": "b", "input": 5, "ts": "2026-12-20T09:40:00+03:00"},
+        {"harness": "codex", "model": "a", "input": 3, "ts": "2026-12-20T14:00:00+03:00"},
+    ])
+    _shard(tmp_path, "2026-12-19", [{"harness": "codex", "model": "a", "input": 7, "ts": "2026-12-19T10:00:00+03:00"}])
+    h = {x["id"]: x for x in usage.summarize("today", today=date(2026, 12, 20), directory=tmp_path)["harnesses"]}["codex"]
+    chart = h["chart"]
+    assert chart["bucket"] == "hour" and len(chart["labels"]) == 24 and chart["metric"] == "tokens"
+    layers = {layer["model"]: layer for layer in chart["layers"]}
+    hour = lambda ts: __import__("datetime").datetime.fromisoformat(ts).astimezone().strftime("%H")
+    assert layers["a"]["total"] == 13 and layers["a"]["values"][int(hour("2026-12-20T09:15:00+03:00"))] == 10
+    w = {x["id"]: x for x in usage.summarize("month", today=date(2026, 12, 20), directory=tmp_path)["harnesses"]}["codex"]["chart"]
+    assert w["bucket"] == "day" and w["labels"][0] == "2026-11-20" and w["labels"][-1] == "2026-12-20"
+    assert {layer["model"]: layer["total"] for layer in w["layers"]} == {"a": 20, "b": 5}
+
+
+def test_credit_harness_charts_credits_and_folds_extra_models(tmp_path: Path) -> None:
+    rows = [{"harness": "kas", "model": f"m{i}", "credits": float(10 - i), "ts": "2026-12-20T10:00:00+03:00"} for i in range(9)]
+    _shard(tmp_path, "2026-12-20", rows)
+    chart = usage.summarize("week", today=date(2026, 12, 20), directory=tmp_path)["harnesses"][0]["chart"]
+    assert chart["metric"] == "credits" and len(chart["layers"]) == 7
+    assert chart["layers"][-1]["model"] == "Other" and chart["layers"][-1]["total"] == 4 + 3 + 2

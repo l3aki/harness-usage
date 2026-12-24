@@ -38,6 +38,16 @@ def _local_day(ts: str | None) -> str | None:
         return None
 
 
+def _local_hour(ts: str | None) -> str:
+    """The local hour (``"00"``-``"23"``) of an ISO timestamp, or ``""``."""
+    if not isinstance(ts, str) or not ts:
+        return ""
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%H")
+    except ValueError:
+        return ""
+
+
 def _num(value: Any) -> int:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
@@ -102,7 +112,7 @@ def codex(since: date, home: Path | None = None) -> list[Row]:
                 if day is None or any(v < 0 for v in delta.values()):
                     continue  # a counter that went backwards starts a new baseline
                 # Codex counts cached tokens inside input_tokens.
-                rows.append({"day": day, "session": session, "model": model,
+                rows.append({"day": day, "hour": _local_hour(obj.get("timestamp")), "session": session, "model": model,
                              "input": max(0, delta["input"] - delta["cached"]), "output": delta["output"],
                              "cache_create": 0, "cache_read": delta["cached"], "cost": 0.0})
     return rows
@@ -129,7 +139,7 @@ def claude(since: date, home: Path | None = None) -> list[Row]:
             day = _local_day(obj.get("timestamp"))
             if day is None:
                 continue
-            rows.append({"day": day, "session": str(obj.get("sessionId") or path.stem),
+            rows.append({"day": day, "hour": _local_hour(obj.get("timestamp")), "session": str(obj.get("sessionId") or path.stem),
                          "model": str(msg.get("model") or "unknown"),
                          "input": _num(usage.get("input_tokens")), "output": _num(usage.get("output_tokens")),
                          "cache_create": _num(usage.get("cache_creation_input_tokens")),
@@ -160,14 +170,15 @@ def opencode(since: date, home: Path | None = None) -> list[Row]:
             for sid, model, cost, t_in, t_out, t_reason, t_cr, t_cw, updated in cur.fetchall():
                 if not isinstance(updated, (int, float)):
                     continue
-                day = datetime.fromtimestamp(updated / 1000).date().isoformat()
+                when = datetime.fromtimestamp(updated / 1000)
+                day = when.date().isoformat()
                 name = "unknown"
                 if isinstance(model, str) and model:
                     try:
                         name = str(json.loads(model).get("id") or "unknown")
                     except (ValueError, AttributeError):
                         name = model
-                rows.append({"day": day, "session": str(sid), "model": name,
+                rows.append({"day": day, "hour": when.strftime("%H"), "session": str(sid), "model": name,
                              "input": _num(t_in), "output": _num(t_out) + _num(t_reason),
                              "cache_create": _num(t_cw), "cache_read": _num(t_cr),
                              "cost": float(cost) if isinstance(cost, (int, float)) else 0.0})
@@ -190,7 +201,7 @@ def antigravity(since: date, home: Path | None = None) -> list[Row]:
             day = _local_day(obj.get("created_at"))
             if day is None:
                 continue
-            rows.append({"day": day, "session": session, "model": str(obj.get("model") or "unknown"),
+            rows.append({"day": day, "hour": _local_hour(obj.get("created_at")), "session": session, "model": str(obj.get("model") or "unknown"),
                          "input": _num(obj.get("input_tokens")), "output": _num(obj.get("output_tokens")),
                          "cache_create": 0, "cache_read": _num(obj.get("cache_read_tokens")), "cost": 0.0})
     return rows
