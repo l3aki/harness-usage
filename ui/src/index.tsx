@@ -3,7 +3,7 @@ import { Btn, EmptyState, ErrorNotice, PageHeader, SegmentedControl, StatCard } 
 import { ArrowLeft, Inbox } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  BASE, codexWindows, fmtCompact, fmtNumber, fmtUsd, kiroWindows,
+  BASE, codexWindows, cycleStart, fmtCompact, fmtNumber, fmtUsd, kiroWindows,
   type AgyQuota, type BackendProbe, type CodexQuota, type KiroUsage, type Range, type Summary,
 } from './api'
 import { Detail } from './Detail'
@@ -13,8 +13,9 @@ import { UsageCard, type QuotaView } from './UsageCard'
 
 const RANGES: { key: Range; label: string }[] = [
   { key: 'today', label: 'Today' },
-  { key: 'week', label: 'This Week' },
-  { key: 'month', label: 'This Month' },
+  { key: 'week', label: 'Weekly' },
+  { key: 'month', label: 'Monthly' },
+  { key: 'cycle', label: 'Current cycle' },
 ]
 
 const SUBTITLE = 'The usage windows that each agent provider reports for your account. The token totals come from each harness\u2019s own logs on this machine and from the turns Crew ran.'
@@ -36,10 +37,14 @@ export default function UsagePage() {
   const [agy, setAgy] = useState<AgyQuota | null | undefined>(undefined)
   const [refreshing, setRefreshing] = useState(false)
 
-  const loadSummary = useCallback(async (r: Range) => {
+  // Only the cycle range depends on the billing cycle, so the other ranges do not reload when Kiro's answer arrives.
+  const since = range === 'cycle' ? cycleStart(kiro?.billing?.resets) : null
+
+  const loadSummary = useCallback(async (r: Range, cycleSince: string | null) => {
     try {
       setSummaryErr('')
-      setSummary(await api.get<Summary>(`${BASE}/summary?range=${r}`))
+      const q = r === 'cycle' && cycleSince ? `&since=${cycleSince}` : ''
+      setSummary(await api.get<Summary>(`${BASE}/summary?range=${r}${q}`))
     } catch (err) {
       setSummaryErr(message(err))
     }
@@ -56,13 +61,13 @@ export default function UsagePage() {
   }, [api])
 
   useEffect(() => { void loadQuotas(false) }, [loadQuotas])
-  useEffect(() => { setSummary(null); void loadSummary(range) }, [range, loadSummary])
+  useEffect(() => { setSummary(null); void loadSummary(range, since) }, [range, since, loadSummary])
 
   const refresh = async () => {
     setRefreshing(true)
     setAgy(undefined)
     setCodex(undefined)
-    await Promise.all([loadSummary(range), loadQuotas(true)])
+    await Promise.all([loadSummary(range, since), loadQuotas(true)])
     setRefreshing(false)
   }
 
@@ -121,7 +126,7 @@ export default function UsagePage() {
       {view && (
         <Btn onClick={() => setView(null)}><ArrowLeft size={14} aria-hidden="true" /> All harnesses</Btn>
       )}
-      <SegmentedControl<Range> segments={RANGES} value={range} onChange={setRange} ariaLabel="Range" layoutId="harness-usage-range" />
+      <SegmentedControl<Range> segments={RANGES} value={range} onChange={setRange} ariaLabel="Range" layoutId="harness-usage-range" collapse={false} />
       <Btn onClick={() => { void refresh() }} busy={refreshing} disabled={refreshing}>Refresh</Btn>
     </>
   )

@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
-RANGES = ("today", "week", "month")
+RANGES = ("today", "week", "month", "cycle")
 CHART_MIN_DAYS = 7
 TOKEN_KEYS = ("input", "output", "cache_create", "cache_read")
 
@@ -33,7 +33,12 @@ def tokens_dir() -> Path:
         return Path(home) / "usage" / "tokens"
 
 
-def range_start(kind: str, today: date) -> date:
+def range_start(kind: str, today: date, cycle_start: date | None = None) -> date:
+    if kind == "cycle":
+        # The billing cycle the page names; without a usable one, the calendar month.
+        if cycle_start is not None and today - timedelta(days=366) <= cycle_start <= today:
+            return cycle_start
+        return today.replace(day=1)
     if kind == "week":
         return today - timedelta(days=today.weekday())
     if kind == "month":
@@ -114,7 +119,7 @@ def _weight(g: dict[str, Any]) -> float:
 
 
 def summarize(kind: str, *, today: date | None = None, directory: Path | None = None,
-              own: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+              own: dict[str, list[dict[str, Any]]] | None = None, cycle_start: date | None = None) -> dict[str, Any]:
     """Totals per harness. *own* is each harness's own log rows (``sources.read_all``).
 
     A harness is counted from one source only, so nothing is counted twice: its own
@@ -124,7 +129,7 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
     if kind not in RANGES:
         kind = "today"
     today = today or datetime.now().date()
-    start = range_start(kind, today)
+    start = range_start(kind, today, cycle_start)
     chart_start = min(start, today - timedelta(days=CHART_MIN_DAYS - 1))
     days = [(chart_start + timedelta(days=i)).isoformat() for i in range((today - chart_start).days + 1)]
     directory = directory or tokens_dir()

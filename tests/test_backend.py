@@ -109,3 +109,11 @@ def test_parse_codex_rate_limits() -> None:
     assert out["state"] == "ok" and out["plan"] == "plus"
     assert [w["label"] for w in out["windows"]] == ["5-hour window", "7-day window"]
     assert quota.parse_codex({"rateLimits": None})["state"] == "no_windows"
+
+
+def test_cycle_range_starts_at_the_cycle_or_the_month(tmp_path: Path) -> None:
+    today = date(2026, 12, 20)
+    out = usage.summarize("cycle", today=today, directory=tmp_path, cycle_start=date(2026, 12, 5))
+    assert out["start"] == "2026-12-05"
+    assert usage.summarize("cycle", today=today, directory=tmp_path)["start"] == "2026-12-01"
+    assert usage.summarize("cycle", today=today, directory=tmp_path, cycle_start=date(2027, 1, 1))["start"] == "2026-12-01"
