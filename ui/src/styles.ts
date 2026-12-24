@@ -9,8 +9,8 @@ export const CSS = `
 .hu-stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:16px; }
 @media (max-width: 720px) { .hu-stats { grid-template-columns:minmax(0, 1fr); } }
 .hu-table { margin:0 !important; }
-.hu-cols { display:grid; grid-template-columns:minmax(0, 1fr) 128px 192px 112px 128px 96px; }
-@media (max-width: 900px) { .hu-cols { grid-template-columns:minmax(0, 1fr) 0 160px 96px 112px 80px; } .hu-cols > :nth-child(2) { display:none; } }
+.hu-cols { display:grid; grid-template-columns:256px repeat(5, minmax(0, 1fr)); }
+@media (max-width: 900px) { .hu-cols { grid-template-columns:minmax(160px, 1fr) 0 repeat(4, minmax(0, 1fr)); } .hu-cols > :nth-child(2) { display:none; } }
 .hu-head { border-bottom:1px solid var(--border); }
 .hu-head > span { padding:8px 10px; color:var(--muted); font-size:12px; line-height:16px; text-transform:uppercase; letter-spacing:.04em; font-weight:500; }
 .hu-row { border-bottom:1px solid var(--border); }
