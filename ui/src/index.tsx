@@ -65,11 +65,11 @@ export default function UsagePage() {
 
   const usageById = useMemo(() => new Map((summary?.harnesses ?? []).map(h => [h.id, h])), [summary])
 
-  // A card for every harness this machine has, and for any that ran turns in the range.
+  // A card for every harness the Agent Harness settings list as Installed, whatever the range, and for any that ran turns in it.
   const ids = useMemo(() => {
     if (!backends) return null
     const set = new Set<string>()
-    for (const b of backends) if (b.installed === 'installed' && b.selectable) set.add(harnessGroup(b.id))
+    for (const b of backends) if (b.installed === 'installed') set.add(harnessGroup(b.id))
     for (const h of summary?.harnesses ?? []) set.add(h.id)
     const rank = (id: string) => { const i = ORDER.indexOf(id); return i < 0 ? ORDER.length : i }
     return [...set].sort((a, b) => rank(a) - rank(b) || harnessName(a).localeCompare(harnessName(b)))

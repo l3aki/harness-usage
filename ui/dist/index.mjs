@@ -483,7 +483,7 @@ function UsagePage() {
 	const ids = useMemo(() => {
 		if (!backends) return null;
 		const set = /* @__PURE__ */ new Set();
-		for (const b of backends) if (b.installed === "installed" && b.selectable) set.add(harnessGroup(b.id));
+		for (const b of backends) if (b.installed === "installed") set.add(harnessGroup(b.id));
 		for (const h of summary?.harnesses ?? []) set.add(h.id);
 		const rank = (id) => {
 			const i = ORDER.indexOf(id);
