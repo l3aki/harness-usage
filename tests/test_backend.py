@@ -70,3 +70,42 @@ def test_parse_agy_failures() -> None:
     assert quota.parse("Authentication required. Please visit the URL https://x")["state"] == "signed_out"
     assert quota.parse("not json")["state"] == "error"
     assert quota.parse(json.dumps({"status": "SUCCESS", "command": {"data": {"groups": []}}}))["state"] == "no_windows"
+
+
+def test_codex_log_counts_token_deltas(tmp_path: Path) -> None:
+    from backend import sources
+
+    day = tmp_path / ".codex" / "sessions" / "2026" / "12" / "20"
+    day.mkdir(parents=True)
+    ev = lambda ts, i, c, o: {"timestamp": ts, "type": "event_msg", "payload": {"type": "token_count", "info": {
+        "total_token_usage": {"input_tokens": i, "cached_input_tokens": c, "output_tokens": o}}}}
+    lines = [
+        {"type": "session_meta", "payload": {"id": "s1"}},
+        {"type": "turn_context", "payload": {"model": "gpt-6.2"}},
+        ev("2026-12-20T10:00:00Z", 100, 40, 10),
+        ev("2026-12-20T10:01:00Z", 100, 40, 10),  # a repeated total adds nothing
+        ev("2026-12-20T10:02:00Z", 250, 100, 30),
+    ]
+    (day / "rollout-a.jsonl").write_text("".join(json.dumps(x) + "\n" for x in lines))
+    rows = sources.codex(date(2026, 12, 1), home=tmp_path)
+    assert sum(r["input"] for r in rows) == 150 and sum(r["cache_read"] for r in rows) == 100
+    assert sum(r["output"] for r in rows) == 30 and {r["session"] for r in rows} == {"s1"} and rows[0]["model"] == "gpt-6.2"
+
+
+def test_own_logs_win_only_when_they_hold_more(tmp_path: Path) -> None:
+    _shard(tmp_path, "2026-12-20", [{"harness": "codex", "input": 5, "acp_session_id": "crew"}])
+    own = {"codex": [{"day": "2026-12-20", "session": "own", "model": "m", "input": 50, "output": 0,
+                      "cache_create": 0, "cache_read": 0, "cost": 0.0}]}
+    out = {h["id"]: h for h in usage.summarize("today", today=date(2026, 12, 20), directory=tmp_path, own=own)["harnesses"]}
+    assert out["codex"]["tokens"]["total"] == 50 and out["codex"]["sessions"] == 1
+    small = {"codex": [{**own["codex"][0], "input": 1}]}
+    out = {h["id"]: h for h in usage.summarize("today", today=date(2026, 12, 20), directory=tmp_path, own=small)["harnesses"]}
+    assert out["codex"]["tokens"]["total"] == 5
+
+
+def test_parse_codex_rate_limits() -> None:
+    out = quota.parse_codex({"rateLimits": {"primary": {"usedPercent": 42, "windowDurationMins": 300, "resetsAt": 1797787969},
+                                            "secondary": {"usedPercent": 10, "windowDurationMins": 10080}, "planType": "plus"}})
+    assert out["state"] == "ok" and out["plan"] == "plus"
+    assert [w["label"] for w in out["windows"]] == ["5-hour window", "7-day window"]
+    assert quota.parse_codex({"rateLimits": None})["state"] == "no_windows"

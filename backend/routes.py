@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from aiohttp import web
 
-from . import quota, usage
+from . import quota, sources, usage
 
 logger = logging.getLogger("kirocrew.app.harness-usage")
 
@@ -29,12 +30,23 @@ def _err(code: str, message: str, status: int = 400) -> web.Response:
     return web.json_response({"ok": False, "error": code, "message": message}, status=status)
 
 
+def _summary(kind: str) -> dict[str, Any]:
+    """Crew's records plus what each installed harness kept in its own logs."""
+    today = datetime.now().date()
+    since = min(usage.range_start(kind, today), today - timedelta(days=usage.CHART_MIN_DAYS - 1))
+    return usage.summarize(kind, today=today, own=sources.read_all(since))
+
+
 def register_routes(ctx: Any) -> list[Route]:
     async def summary(request: web.Request) -> web.Response:
         kind = request.query.get("range", "today")
         if kind not in usage.RANGES:
             return _err("invalid_range", "range must be today, week or month")
-        data = await asyncio.to_thread(usage.summarize, kind)
+        data = await asyncio.to_thread(_summary, kind)
+        return web.json_response({"ok": True, **data})
+
+    async def codex(request: web.Request) -> web.Response:
+        data = await quota.codex(force=request.query.get("force") == "1")
         return web.json_response({"ok": True, **data})
 
     async def antigravity(request: web.Request) -> web.Response:
@@ -53,4 +65,5 @@ def register_routes(ctx: Any) -> list[Route]:
     return [
         Route("GET", "/summary", wrap(summary)),
         Route("GET", "/quota/antigravity", wrap(antigravity)),
+        Route("GET", "/quota/codex", wrap(codex)),
     ]

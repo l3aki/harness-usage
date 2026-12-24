@@ -79,7 +79,48 @@ def _rows(paths: Iterable[Path]) -> Iterable[tuple[str, dict[str, Any]]]:
                     yield day, row
 
 
-def summarize(kind: str, *, today: date | None = None, directory: Path | None = None) -> dict[str, Any]:
+def _crew_rows(paths: Iterable[Path]) -> dict[str, list[dict[str, Any]]]:
+    """Crew's own turn records, grouped by harness, in the shape the aggregation reads."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for day, row in _rows(paths):
+        hid = harness_of(row)
+        if not hid:
+            continue
+        session = row.get("acp_session_id") or row.get("slot")
+        out.setdefault(hid, []).append({
+            "day": day, "session": session if isinstance(session, str) else "",
+            "model": row.get("model") if isinstance(row.get("model"), str) and row.get("model") else "unknown",
+            **{k: _num(row.get(k)) for k in (*TOKEN_KEYS, "cost", "credits")},
+        })
+    return out
+
+
+def _aggregate(rows: list[dict[str, Any]], days: list[str], start_key: str) -> dict[str, Any]:
+    total, daily, models, sessions = _bucket(), {}, {}, set()
+    for r in rows:
+        _add(daily.setdefault(r["day"], _bucket()), r)
+        if r["day"] < start_key:
+            continue
+        _add(total, r)
+        _add(models.setdefault(r["model"], _bucket()), r)
+        if r["session"]:
+            sessions.add(r["session"])
+    return {"total": total, "daily": daily, "models": models, "sessions": sessions}
+
+
+def _weight(g: dict[str, Any]) -> float:
+    t = g["total"]
+    return sum(t[k] for k in TOKEN_KEYS)
+
+
+def summarize(kind: str, *, today: date | None = None, directory: Path | None = None,
+              own: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+    """Totals per harness. *own* is each harness's own log rows (``sources.read_all``).
+
+    A harness is counted from one source only, so nothing is counted twice: its own
+    logs when they hold more tokens than Crew's records (it was used outside Crew),
+    Crew's records otherwise (they also carry Kiro credits).
+    """
     if kind not in RANGES:
         kind = "today"
     today = today or datetime.now().date()
@@ -89,22 +130,15 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
     directory = directory or tokens_dir()
     paths = [directory / f"{d}.jsonl" for d in days]
     start_key = start.isoformat()
+    lo = chart_start.isoformat()
 
-    groups: dict[str, dict[str, Any]] = {}
-    for day, row in _rows(p for p in paths if p.exists()):
-        hid = harness_of(row)
-        if not hid:
-            continue
-        g = groups.setdefault(hid, {"total": _bucket(), "daily": {}, "models": {}, "sessions": set()})
-        _add(g["daily"].setdefault(day, _bucket()), row)
-        if day < start_key:
-            continue
-        _add(g["total"], row)
-        model = row.get("model") if isinstance(row.get("model"), str) and row.get("model") else "unknown"
-        _add(g["models"].setdefault(model, _bucket()), row)
-        session = row.get("acp_session_id") or row.get("slot")
-        if isinstance(session, str) and session:
-            g["sessions"].add(session)
+    crew = {hid: _aggregate(rows, days, start_key) for hid, rows in _crew_rows(p for p in paths if p.exists()).items()}
+    mine = {hid: _aggregate([r for r in rows if lo <= r["day"] <= today.isoformat()], days, start_key)
+            for hid, rows in (own or {}).items()}
+    groups: dict[str, dict[str, Any]] = dict(crew)
+    for hid, g in mine.items():
+        if hid not in groups or _weight(g) > _weight(groups[hid]):
+            groups[hid] = g
 
     def tokens(b: dict[str, float]) -> dict[str, int]:
         out = {k: int(b[k]) for k in TOKEN_KEYS}
@@ -114,18 +148,18 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
     harnesses = []
     for hid, g in groups.items():
         t = g["total"]
-        models = [
+        mrows = [
             {"model": m, "tokens": tokens(b), "cost": round(b["cost"], 6), "credits": round(b["credits"], 6)}
             for m, b in g["models"].items()
         ]
-        models.sort(key=lambda m: (m["tokens"]["total"], m["credits"], m["cost"]), reverse=True)
+        mrows.sort(key=lambda m: (m["tokens"]["total"], m["credits"], m["cost"]), reverse=True)
         harnesses.append({
             "id": hid,
             "tokens": tokens(t),
             "cost": round(t["cost"], 6),
             "credits": round(t["credits"], 6),
             "sessions": len(g["sessions"]),
-            "models": models,
+            "models": mrows,
             "daily": [
                 {"day": d, **tokens(g["daily"].get(d, _bucket())), "credits": round(g["daily"].get(d, _bucket())["credits"], 6)}
                 for d in days

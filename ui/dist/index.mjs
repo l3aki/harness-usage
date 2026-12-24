@@ -446,6 +446,7 @@ function UsagePage() {
 	const [summaryErr, setSummaryErr] = useState("");
 	const [backends, setBackends] = useState(null);
 	const [kiro, setKiro] = useState(void 0);
+	const [codex, setCodex] = useState(void 0);
 	const [agy, setAgy] = useState(void 0);
 	const [refreshing, setRefreshing] = useState(false);
 	const loadSummary = useCallback(async (r) => {
@@ -459,10 +460,12 @@ function UsagePage() {
 	const loadQuotas = useCallback(async (force) => {
 		const backendsP = api.get("/api/acp-backends").then((b) => setBackends(b.backends ?? [])).catch(() => setBackends([]));
 		const kiroP = api.get("/api/usage/kiro").then(setKiro).catch(() => setKiro(null));
+		const codexP = api.get(`${BASE}/quota/codex${force ? "?force=1" : ""}`).then(setCodex).catch(() => setCodex(null));
 		const agyP = api.get(`${BASE}/quota/antigravity${force ? "?force=1" : ""}`).then(setAgy).catch(() => setAgy(null));
 		await Promise.all([
 			backendsP,
 			kiroP,
+			codexP,
 			agyP
 		]);
 	}, [api]);
@@ -476,6 +479,7 @@ function UsagePage() {
 	const refresh = async () => {
 		setRefreshing(true);
 		setAgy(void 0);
+		setCodex(void 0);
 		await Promise.all([loadSummary(range), loadQuotas(true)]);
 		setRefreshing(false);
 	};
@@ -502,6 +506,16 @@ function UsagePage() {
 			} : { kind: "no_reading" };
 		}
 		if (id === "codex") {
+			if (codex === void 0) return { kind: "loading" };
+			if (codex?.state === "ok") return {
+				kind: "windows",
+				windows: codex.windows.map((w) => ({
+					label: w.label,
+					usedPercent: w.used_percent,
+					resetsAt: w.resets_at
+				}))
+			};
+			if (codex?.state === "no_windows") return { kind: "no_limits" };
 			if (kiro === void 0) return { kind: "loading" };
 			const w = codexWindows(kiro?.codex);
 			if (w === null) return { kind: "no_reading" };
@@ -523,7 +537,7 @@ function UsagePage() {
 		};
 		return { kind: "no_reading" };
 	};
-	const planFor = (id) => id === "kiro" ? kiro?.billing?.plan ?? null : null;
+	const planFor = (id) => id === "kiro" ? kiro?.billing?.plan ?? null : id === "codex" ? codex?.plan ?? null : null;
 	const totals = useMemo(() => {
 		if (!summary) return null;
 		let tokens = 0, cost = 0, sessions = 0;

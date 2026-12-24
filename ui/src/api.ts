@@ -21,6 +21,8 @@ export interface Window { label: string; usedPercent: number; resetsAt: number |
 
 export interface AgyQuota { ok: true; state: 'ok' | 'signed_out' | 'missing' | 'error' | 'no_windows'; windows: { label: string; used_percent: number; resets_at: number | null }[] }
 
+export interface CodexQuota { ok: true; state: 'ok' | 'no_windows' | 'missing' | 'error'; plan: string | null; windows: { label: string; used_percent: number; resets_at: number | null }[] }
+
 /** The rows of GET /api/acp-backends this page reads. */
 export interface BackendProbe { id: string; selectable: boolean; installed: 'installed' | 'missing' | 'unknown' }
 

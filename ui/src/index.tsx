@@ -4,7 +4,7 @@ import { ArrowLeft, Inbox } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BASE, codexWindows, fmtCompact, fmtNumber, fmtUsd, kiroWindows,
-  type AgyQuota, type BackendProbe, type KiroUsage, type Range, type Summary,
+  type AgyQuota, type BackendProbe, type CodexQuota, type KiroUsage, type Range, type Summary,
 } from './api'
 import { Detail } from './Detail'
 import { harnessGroup, harnessName, ORDER, READS_QUOTA } from './harnesses'
@@ -17,7 +17,7 @@ const RANGES: { key: Range; label: string }[] = [
   { key: 'month', label: 'This Month' },
 ]
 
-const SUBTITLE = 'The usage windows that each agent provider reports for your account. The token and cost totals below count only the turns on this install.'
+const SUBTITLE = 'The usage windows that each agent provider reports for your account. The token totals come from each harness's own logs on this machine and from the turns Crew ran.'
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -32,6 +32,7 @@ export default function UsagePage() {
   const [summaryErr, setSummaryErr] = useState('')
   const [backends, setBackends] = useState<BackendProbe[] | null>(null)
   const [kiro, setKiro] = useState<KiroUsage | null | undefined>(undefined)
+  const [codex, setCodex] = useState<CodexQuota | null | undefined>(undefined)
   const [agy, setAgy] = useState<AgyQuota | null | undefined>(undefined)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -49,8 +50,9 @@ export default function UsagePage() {
       .then(b => setBackends(b.backends ?? []))
       .catch(() => setBackends([]))
     const kiroP = api.get<KiroUsage>('/api/usage/kiro').then(setKiro).catch(() => setKiro(null))
+    const codexP = api.get<CodexQuota>(`${BASE}/quota/codex${force ? '?force=1' : ''}`).then(setCodex).catch(() => setCodex(null))
     const agyP = api.get<AgyQuota>(`${BASE}/quota/antigravity${force ? '?force=1' : ''}`).then(setAgy).catch(() => setAgy(null))
-    await Promise.all([backendsP, kiroP, agyP])
+    await Promise.all([backendsP, kiroP, codexP, agyP])
   }, [api])
 
   useEffect(() => { void loadQuotas(false) }, [loadQuotas])
@@ -59,6 +61,7 @@ export default function UsagePage() {
   const refresh = async () => {
     setRefreshing(true)
     setAgy(undefined)
+    setCodex(undefined)
     await Promise.all([loadSummary(range), loadQuotas(true)])
     setRefreshing(false)
   }
@@ -83,6 +86,13 @@ export default function UsagePage() {
       return w && w.length ? { kind: 'windows', windows: w } : { kind: 'no_reading' }
     }
     if (id === 'codex') {
+      // Codex's own answer first. It has no windows without a ChatGPT sign-in; when it cannot be asked,
+      // the windows Crew read from Codex's session logs stand in.
+      if (codex === undefined) return { kind: 'loading' }
+      if (codex?.state === 'ok') {
+        return { kind: 'windows', windows: codex.windows.map(w => ({ label: w.label, usedPercent: w.used_percent, resetsAt: w.resets_at })) }
+      }
+      if (codex?.state === 'no_windows') return { kind: 'no_limits' }
       if (kiro === undefined) return { kind: 'loading' }
       const w = codexWindows(kiro?.codex)
       if (w === null) return { kind: 'no_reading' }
@@ -97,7 +107,7 @@ export default function UsagePage() {
     return { kind: 'no_reading' }
   }
 
-  const planFor = (id: string): string | null => (id === 'kiro' ? kiro?.billing?.plan ?? null : null)
+  const planFor = (id: string): string | null => (id === 'kiro' ? kiro?.billing?.plan ?? null : id === 'codex' ? codex?.plan ?? null : null)
 
   const totals = useMemo(() => {
     if (!summary) return null
