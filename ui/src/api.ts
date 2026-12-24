@@ -7,6 +7,8 @@ export interface ModelRow { model: string; tokens: Tokens; cost: number; credits
 export interface DayRow extends Tokens { day: string; credits: number }
 export interface HarnessUsage {
   id: string
+  /** First day this harness's totals count from. */
+  start: string
   tokens: Tokens
   cost: number
   credits: number
@@ -74,14 +76,4 @@ export const fmtDay = (iso: string) => dayLabel.format(new Date(`${iso}T12:00:00
 /** Same thresholds as the host's utils/metricColor.ts, on the used share. */
 export function usedTone(usedPercent: number): 'muted' | 'warn' | 'danger' {
   return usedPercent > 90 ? 'danger' : usedPercent > 70 ? 'warn' : 'muted'
-}
-
-/** The first day of the billing cycle that ends on `resets` (Kiro reports the day it resets, such as 2027-01-01). */
-export function cycleStart(resets: string | null | undefined): string | null {
-  const m = typeof resets === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(resets) : null
-  if (!m) return null
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  d.setMonth(d.getMonth() - 1)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }

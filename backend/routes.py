@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from dataclasses import dataclass
 from typing import Any, Callable
 
 from aiohttp import web
 
-from . import quota, sources, usage
+from . import cycles, quota, sources, usage
 
 logger = logging.getLogger("kirocrew.app.harness-usage")
 
@@ -30,11 +30,11 @@ def _err(code: str, message: str, status: int = 400) -> web.Response:
     return web.json_response({"ok": False, "error": code, "message": message}, status=status)
 
 
-def _summary(kind: str, cycle_start: date | None) -> dict[str, Any]:
+def _summary(kind: str) -> dict[str, Any]:
     """Crew's records plus what each installed harness kept in its own logs."""
     today = datetime.now().date()
-    since = min(usage.range_start(kind, today, cycle_start), today - timedelta(days=usage.CHART_MIN_DAYS - 1))
-    return usage.summarize(kind, today=today, own=sources.read_all(since), cycle_start=cycle_start)
+    starts = cycles.starts(today)
+    return usage.summarize(kind, today=today, own=sources.read_all(usage.window_start(kind, today, starts)), cycle_starts=starts)
 
 
 def register_routes(ctx: Any) -> list[Route]:
@@ -42,13 +42,7 @@ def register_routes(ctx: Any) -> list[Route]:
         kind = request.query.get("range", "today")
         if kind not in usage.RANGES:
             return _err("invalid_range", "range must be today, week, month or cycle")
-        cycle_start = None
-        if kind == "cycle" and request.query.get("since"):
-            try:
-                cycle_start = date.fromisoformat(request.query["since"])
-            except ValueError:
-                return _err("invalid_since", "since must be a date like 2026-12-01")
-        data = await asyncio.to_thread(_summary, kind, cycle_start)
+        data = await asyncio.to_thread(_summary, kind)
         return web.json_response({"ok": True, **data})
 
     async def codex(request: web.Request) -> web.Response:

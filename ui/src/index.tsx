@@ -3,7 +3,7 @@ import { Btn, EmptyState, ErrorNotice, PageHeader, SegmentedControl, StatCard } 
 import { ArrowLeft, Inbox } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  BASE, codexWindows, cycleStart, fmtCompact, fmtNumber, fmtUsd, kiroWindows,
+  BASE, codexWindows, fmtCompact, fmtNumber, fmtUsd, kiroWindows,
   type AgyQuota, type BackendProbe, type CodexQuota, type KiroUsage, type Range, type Summary,
 } from './api'
 import { Detail } from './Detail'
@@ -37,14 +37,10 @@ export default function UsagePage() {
   const [agy, setAgy] = useState<AgyQuota | null | undefined>(undefined)
   const [refreshing, setRefreshing] = useState(false)
 
-  // Only the cycle range depends on the billing cycle, so the other ranges do not reload when Kiro's answer arrives.
-  const since = range === 'cycle' ? cycleStart(kiro?.billing?.resets) : null
-
-  const loadSummary = useCallback(async (r: Range, cycleSince: string | null) => {
+  const loadSummary = useCallback(async (r: Range) => {
     try {
       setSummaryErr('')
-      const q = r === 'cycle' && cycleSince ? `&since=${cycleSince}` : ''
-      setSummary(await api.get<Summary>(`${BASE}/summary?range=${r}${q}`))
+      setSummary(await api.get<Summary>(`${BASE}/summary?range=${r}`))
     } catch (err) {
       setSummaryErr(message(err))
     }
@@ -61,13 +57,13 @@ export default function UsagePage() {
   }, [api])
 
   useEffect(() => { void loadQuotas(false) }, [loadQuotas])
-  useEffect(() => { setSummary(null); void loadSummary(range, since) }, [range, since, loadSummary])
+  useEffect(() => { setSummary(null); void loadSummary(range) }, [range, loadSummary])
 
   const refresh = async () => {
     setRefreshing(true)
     setAgy(undefined)
     setCodex(undefined)
-    await Promise.all([loadSummary(range, since), loadQuotas(true)])
+    await Promise.all([loadSummary(range), loadQuotas(true)])
     setRefreshing(false)
   }
 

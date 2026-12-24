@@ -41,9 +41,9 @@ def test_range_totals_exclude_earlier_chart_days(tmp_path: Path) -> None:
     assert day["daily"][0] == {"day": "2026-12-14", "input": 50, "output": 0, "cache_create": 0, "cache_read": 0, "total": 50, "credits": 0.0}
 
 
-def test_month_range_starts_on_the_first(tmp_path: Path) -> None:
+def test_month_range_covers_the_last_month(tmp_path: Path) -> None:
     out = usage.summarize("month", today=date(2026, 12, 20), directory=tmp_path)
-    assert out["start"] == "2026-12-01" and len(out["days"]) == 20
+    assert out["start"] == "2026-11-20" and len(out["days"]) == 31
 
 
 AGY = {
@@ -111,9 +111,28 @@ def test_parse_codex_rate_limits() -> None:
     assert quota.parse_codex({"rateLimits": None})["state"] == "no_windows"
 
 
-def test_cycle_range_starts_at_the_cycle_or_the_month(tmp_path: Path) -> None:
+def test_month_is_the_last_month_and_cycle_is_per_harness(tmp_path: Path) -> None:
     today = date(2026, 12, 20)
-    out = usage.summarize("cycle", today=today, directory=tmp_path, cycle_start=date(2026, 12, 5))
-    assert out["start"] == "2026-12-05"
-    assert usage.summarize("cycle", today=today, directory=tmp_path)["start"] == "2026-12-01"
-    assert usage.summarize("cycle", today=today, directory=tmp_path, cycle_start=date(2027, 1, 1))["start"] == "2026-12-01"
+    assert usage.summarize("month", today=today, directory=tmp_path)["start"] == "2026-11-20"
+    assert usage.month_ago(date(2026, 3, 31)) == date(2026, 2, 28)
+    _shard(tmp_path, "2026-12-03", [{"harness": "codex", "input": 7}])
+    _shard(tmp_path, "2026-12-10", [{"harness": "codex", "input": 1}, {"harness": "opencode", "input": 2}])
+    out = {h["id"]: h for h in usage.summarize("cycle", today=today, directory=tmp_path, cycle_starts={"codex": date(2026, 12, 5)})["harnesses"]}
+    assert out["codex"]["start"] == "2026-12-05" and out["codex"]["tokens"]["input"] == 1
+    assert out["opencode"]["start"] == "2026-12-01" and out["opencode"]["tokens"]["input"] == 2
+
+
+def test_cycle_anniversary_and_codex_claim(tmp_path: Path) -> None:
+    import base64
+    from backend import cycles
+
+    assert cycles.anniversary(date(2026, 1, 31), date(2026, 3, 15)) == date(2026, 2, 28)
+    assert cycles.anniversary(date(2026, 9, 5), date(2026, 12, 20)) == date(2026, 12, 5)
+    assert cycles.anniversary(date(2026, 9, 25), date(2026, 12, 20)) == date(2026, 11, 25)
+    claims = {"https://api.openai.com/auth": {"chatgpt_subscription_active_start": "2026-09-05T12:00:00+00:00"}}
+    seg = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex" / "auth.json").write_text(json.dumps({"tokens": {"id_token": f"h.{seg}.s"}}))
+    assert cycles.codex_subscription_start(tmp_path) == date(2026, 9, 5)
+    assert cycles.starts(date(2026, 12, 20), tmp_path) == {"kiro": date(2026, 12, 1), "codex": date(2026, 12, 5)}
+    assert cycles.codex_subscription_start(tmp_path / "nowhere") is None

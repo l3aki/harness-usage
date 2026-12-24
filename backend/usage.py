@@ -7,6 +7,7 @@ tokens, dollar cost and Kiro credits. Only turns run by this Crew install are th
 
 from __future__ import annotations
 
+import calendar
 import json
 import os
 from datetime import date, datetime, timedelta
@@ -33,17 +34,27 @@ def tokens_dir() -> Path:
         return Path(home) / "usage" / "tokens"
 
 
-def range_start(kind: str, today: date, cycle_start: date | None = None) -> date:
+def month_ago(today: date) -> date:
+    """The same day one month back (the last day of a shorter month)."""
+    year, month = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+    return date(year, month, min(today.day, calendar.monthrange(year, month)[1]))
+
+
+def range_start(kind: str, today: date, cycle_starts: dict[str, date] | None = None, harness: str = "") -> date:
     if kind == "cycle":
-        # The billing cycle the page names; without a usable one, the calendar month.
-        if cycle_start is not None and today - timedelta(days=366) <= cycle_start <= today:
-            return cycle_start
-        return today.replace(day=1)
+        # Current cycle: since the subscription began (see cycles.py); the 1st when that is not known.
+        return (cycle_starts or {}).get(harness) or today.replace(day=1)
+    if kind == "month":
+        return month_ago(today)
     if kind == "week":
         return today - timedelta(days=today.weekday())
-    if kind == "month":
-        return today.replace(day=1)
     return today
+
+
+def window_start(kind: str, today: date, cycle_starts: dict[str, date] | None = None) -> date:
+    """The earliest day any card needs: the longest range, or the last week for the chart."""
+    starts = [range_start(kind, today, cycle_starts, h) for h in [""] + list((cycle_starts or {}).keys())]
+    return min(min(starts), today - timedelta(days=CHART_MIN_DAYS - 1))
 
 
 def _num(value: Any) -> float:
@@ -119,7 +130,7 @@ def _weight(g: dict[str, Any]) -> float:
 
 
 def summarize(kind: str, *, today: date | None = None, directory: Path | None = None,
-              own: dict[str, list[dict[str, Any]]] | None = None, cycle_start: date | None = None) -> dict[str, Any]:
+              own: dict[str, list[dict[str, Any]]] | None = None, cycle_starts: dict[str, date] | None = None) -> dict[str, Any]:
     """Totals per harness. *own* is each harness's own log rows (``sources.read_all``).
 
     A harness is counted from one source only, so nothing is counted twice: its own
@@ -129,16 +140,19 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
     if kind not in RANGES:
         kind = "today"
     today = today or datetime.now().date()
-    start = range_start(kind, today, cycle_start)
-    chart_start = min(start, today - timedelta(days=CHART_MIN_DAYS - 1))
+    start = range_start(kind, today, cycle_starts)
+    chart_start = window_start(kind, today, cycle_starts)
     days = [(chart_start + timedelta(days=i)).isoformat() for i in range((today - chart_start).days + 1)]
     directory = directory or tokens_dir()
     paths = [directory / f"{d}.jsonl" for d in days]
     start_key = start.isoformat()
     lo = chart_start.isoformat()
 
-    crew = {hid: _aggregate(rows, days, start_key) for hid, rows in _crew_rows(p for p in paths if p.exists()).items()}
-    mine = {hid: _aggregate([r for r in rows if lo <= r["day"] <= today.isoformat()], days, start_key)
+    def key(hid: str) -> str:
+        return range_start(kind, today, cycle_starts, hid).isoformat()
+
+    crew = {hid: _aggregate(rows, days, key(hid)) for hid, rows in _crew_rows(p for p in paths if p.exists()).items()}
+    mine = {hid: _aggregate([r for r in rows if lo <= r["day"] <= today.isoformat()], days, key(hid))
             for hid, rows in (own or {}).items()}
     groups: dict[str, dict[str, Any]] = dict(crew)
     for hid, g in mine.items():
@@ -160,6 +174,7 @@ def summarize(kind: str, *, today: date | None = None, directory: Path | None = 
         mrows.sort(key=lambda m: (m["tokens"]["total"], m["credits"], m["cost"]), reverse=True)
         harnesses.append({
             "id": hid,
+            "start": key(hid),
             "tokens": tokens(t),
             "cost": round(t["cost"], 6),
             "credits": round(t["credits"], 6),
