@@ -42,7 +42,7 @@ def register_routes(ctx: Any) -> list[Route]:
         return web.json_response({"ok": True, **data})
 
     def wrap(handler: Callable[[web.Request], Any]) -> Callable[[web.Request], Any]:
-        async def inner(request: web.Request) -> web.Response:
+        async def inner(request: web.Request, *_host: Any) -> web.Response:
             try:
                 return await handler(request)
             except Exception:  # noqa: BLE001 - never leak a traceback to the page
